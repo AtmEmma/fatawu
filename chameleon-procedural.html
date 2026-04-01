@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>3D Chameleon - Procedural Animation</title>
+<style>
+  body {
+    margin: 0;
+    overflow: hidden;
+    background: #1a1a1a;
+    font-family: Arial, sans-serif;
+  }
+  #info {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    color: #00ff00;
+    font-size: 14px;
+    text-shadow: 0 0 10px #00ff00;
+  }
+</style>
+</head>
+<body>
+
+<div id="info">3D Chameleon - Procedural Animation</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r152/three.min.js"></script>
+
+<script>
+// ===== PERLIN NOISE SIMULATION =====
+function perlinNoise(x, y = 0, z = 0) {
+  const n = Math.sin(x * 12.9898 + y * 78.233 + z * 45.164) * 43758.5453;
+  return n - Math.floor(n);
+}
+
+function smoothstep(t) {
+  return t * t * (3 - 2 * t);
+}
+
+function noise3D(x, y, z) {
+  const xi = Math.floor(x);
+  const yi = Math.floor(y);
+  const zi = Math.floor(z);
+  
+  const xf = x - xi;
+  const yf = y - yi;
+  const zf = z - zi;
+  
+  const u = smoothstep(xf);
+  const v = smoothstep(yf);
+  const w = smoothstep(zf);
+  
+  const n000 = perlinNoise(xi, yi, zi);
+  const n100 = perlinNoise(xi + 1, yi, zi);
+  const n010 = perlinNoise(xi, yi + 1, zi);
+  const n110 = perlinNoise(xi + 1, yi + 1, zi);
+  const n001 = perlinNoise(xi, yi, zi + 1);
+  const n101 = perlinNoise(xi + 1, yi, zi + 1);
+  const n011 = perlinNoise(xi, yi + 1, zi + 1);
+  const n111 = perlinNoise(xi + 1, yi + 1, zi + 1);
+  
+  const nx00 = n000 * (1 - u) + n100 * u;
+  const nx10 = n010 * (1 - u) + n110 * u;
+  const nx01 = n001 * (1 - u) + n101 * u;
+  const nx11 = n011 * (1 - u) + n111 * u;
+  
+  const nxy0 = nx00 * (1 - v) + nx10 * v;
+  const nxy1 = nx01 * (1 - v) + nx11 * v;
+  
+  return nxy0 * (1 - w) + nxy1 * w;
+}
+
+// Scene
+const scene = new THREE.Scene();
+
+// Camera
+const camera = new THREE.PerspectiveCamera(
+  75,
+  window.innerWidth / window.innerHeight,
+  0.1,
+  1000
+);
+camera.position.z = 6;
+
+// Renderer
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+document.body.appendChild(renderer.domElement);
+
+// Lighting
+const light1 = new THREE.PointLight(0xffffff, 2);
+light1.position.set(5, 5, 5);
+scene.add(light1);
+
+const light2 = new THREE.PointLight(0xffffff, 1);
+light2.position.set(-5, -5, -5);
+scene.add(light2);
+
+// ===== CHAMELEON PARTS =====
+const bodyGeo = new THREE.SphereGeometry(1.2, 32, 32);
+const material = new THREE.MeshStandardMaterial({
+  color: 0x00ff00,
+  roughness: 0.3,
+  metalness: 0.2
+});
+const body = new THREE.Mesh(bodyGeo, material);
+scene.add(body);
+
+const headGeo = new THREE.SphereGeometry(0.7, 32, 32);
+const head = new THREE.Mesh(headGeo, material);
+head.position.set(1.5, 0.3, 0);
+scene.add(head);
+
+const tailGeo = new THREE.TorusGeometry(0.8, 0.2, 16, 100);
+const tail = new THREE.Mesh(tailGeo, material);
+tail.position.set(-1.5, -0.5, 0);
+scene.add(tail);
+
+const eyeGeo = new THREE.SphereGeometry(0.2, 16, 16);
+const eyeMat = new THREE.MeshStandardMaterial({ color: 0xffffff });
+
+const eye1 = new THREE.Mesh(eyeGeo, eyeMat);
+eye1.position.set(2, 0.7, 0.4);
+
+const eye2 = new THREE.Mesh(eyeGeo, eyeMat);
+eye2.position.set(2, 0.7, -0.4);
+
+scene.add(eye1, eye2);
+
+// ===== PROCEDURAL ANIMATION STATE =====
+let time = 0;
+const animationState = {
+  breathe: 0,
+  tailWave: 0,
+  headBob: 0,
+  colorShift: 0,
+  eyeBlink: 0
+};
+
+function updateProceduralAnimation(deltaTime) {
+  time += deltaTime;
+  
+  // BREATHING - using Perlin noise for natural breathing
+  animationState.breathe = 1 + noise3D(time * 0.3, 0, 0) * 0.15;
+  
+  // TAIL WAVE - sinusoidal with Perlin modulation
+  const tailFreq = noise3D(time * 0.2, 1, 0) * 2 + 2;
+  animationState.tailWave = Math.sin(time * tailFreq * 0.5) * 0.8 + 
+                            noise3D(time * 0.25, 2, 0) * 0.3;
+  
+  // HEAD BOB - combination of sine waves
+  animationState.headBob = Math.sin(time * 0.8) * 0.2 + 
+                          noise3D(time * 0.15, 3, 0) * 0.1;
+  
+  // COLOR SHIFT - procedural color cycling with noise
+  const hueNoise = noise3D(time * 0.1, 4, 0);
+  const baseSat = 0.7 + noise3D(time * 0.12, 5, 0) * 0.3;
+  animationState.colorShift = hueNoise;
+  
+  // EYE BLINK - occasional blinking using step function
+  const blinkCycle = (time * 0.5) % 1;
+  const blinkTrigger = Math.sin(time * 0.3) > 0.85 ? 1 : 0;
+  animationState.eyeBlink = blinkTrigger;
+}
+
+function applyProceduralTransforms() {
+  // BODY BREATHING
+  body.scale.set(
+    animationState.breathe,
+    animationState.breathe * 0.95,
+    animationState.breathe
+  );
+  
+  // HEAD BOBBING
+  head.position.y = 0.3 + animationState.headBob;
+  head.rotation.z = animationState.headBob * 0.3;
+  
+  // TAIL WAVING - spiral motion
+  tail.rotation.z = animationState.tailWave;
+  tail.rotation.x = Math.sin(time * 0.4) * 0.3;
+tail.position.y = -0.5 + Math.sin(time * 0.6) * 0.2;
+  
+  // BODY ROTATION - gentle rocking
+  body.rotation.y += 0.003;
+  body.rotation.z = Math.sin(time * 0.3) * 0.1;
+  
+  // HEAD ROTATION follows body
+  head.rotation.y += 0.003;
+  
+  // TAIL ROTATION follows body
+  tail.rotation.y += 0.003;
+  
+  // EYE BLINKING
+  eye1.scale.y = 1 - animationState.eyeBlink * 0.95;
+  eye2.scale.y = 1 - animationState.eyeBlink * 0.95;
+  
+  // COLOR SHIFT - HSV cycling with saturation variation
+  const saturation = 0.7 + noise3D(time * 0.12, 5, 0) * 0.3;
+  const lightness = 0.45 + noise3D(time * 0.1, 6, 0) * 0.1;
+  const color = new THREE.Color().setHSL(
+    animationState.colorShift % 1,
+    saturation,
+    lightness
+  );
+  
+  material.color = color;
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+  
+  updateProceduralAnimation(0.016); // ~60fps
+  applyProceduralTransforms();
+  
+  renderer.render(scene, camera);
+}
+
+animate();
+
+// Responsive
+window.addEventListener("resize", () => {
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+});
+</script>
+
+</body>
+</html>
